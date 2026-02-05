@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo: Gestão de Investimentos</title>
+    <style>
+        /* --- Base & Reset --- */
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #eef; padding: 20px; user-select: none; }
+        button { cursor: pointer; border: none; outline: none; }
+
+        .btn-main { background: #2d3436; color: #fff; padding: 12px 24px; border-radius: 6px; font-weight: 600; }
+
+        /* --- MODAL --- */
+        .modal-overlay {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5); z-index: 1000;
+            justify-content: center; align-items: center;
+            backdrop-filter: blur(2px);
+        }
+        
+        .modal-content {
+            background: #fff; width: 1100px; height: 90vh; /* Largura aumentada para o cenário */
+            border-radius: 12px; box-shadow: 0 15px 35px rgba(0,0,0,0.2);
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+
+        .modal-header {
+            padding: 15px 25px; background: #fff; border-bottom: 1px solid #eee;
+            display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;
+        }
+        .modal-title { font-size: 18px; font-weight: 700; color: #2d3436; }
+
+        /* --- LAYOUT --- */
+        .editor-container {
+            display: flex; flex: 1; overflow: hidden; 
+            background-color: #f5f6fa;
+        }
+
+        .main-panel {
+            flex: 2; padding: 20px;
+            overflow-y: auto; 
+            border-right: 1px solid #dcdde1;
+            display: flex; flex-direction: column; 
+        }
+        .main-root { flex-grow: 1; padding-bottom: 50px; }
+
+        .pool-panel {
+            flex: 1;
+            background-color: #dfe6e9; 
+            padding: 15px;
+            display: flex; flex-direction: column;
+            border-left: 1px solid #fff;
+            box-shadow: inset 5px 0 10px rgba(0,0,0,0.05);
+        }
+
+        .pool-header {
+            font-size: 14px; font-weight: 700; color: #636e72; margin-bottom: 10px;
+            display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;
+        }
+
+        .pool-list {
+            flex: 1; 
+            border: 2px dashed #b2bec3;
+            border-radius: 8px;
+            padding: 10px;
+            background-color: rgba(255,255,255,0.5);
+            overflow-y: auto;
+            min-height: 100px;
+        }
+
+        .btn-release {
+            background: #00b894; color: white; font-size: 12px; padding: 5px 10px; border-radius: 4px; transition: 0.2s;
+        }
+        .btn-release:hover { background: #00a884; transform: scale(1.05); }
+
+        /* --- ITEM ESTILOS --- */
+        ul { list-style: none; padding: 0; margin: 0; }
+        .group-list { padding-left: 20px; padding-top: 5px; min-height: 5px; }
+
+        .sortable-item { margin-bottom: 8px; position: relative; }
+
+        .item-card {
+            background: #fff; border-radius: 6px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1); border: 1px solid #dcdde1;
+            display: flex; flex-direction: column; overflow: hidden; transition: transform 0.1s;
+        }
+        .card-content { display: flex; align-items: center; padding: 10px; }
+        .color-bar { height: 4px; width: 100%; background: #ccc; border-top: 1px solid rgba(0,0,0,0.05); }
+
+        .type-group > .item-card { background-color: #2d3436; color: #fff; border: none; }
+        .type-group > .item-card .color-bar { display: none; }
+        
+        .drag-handle { cursor: grab; margin-right: 10px; opacity: 0.5; font-size: 16px; }
+        .item-title { flex-grow: 1; font-weight: 600; font-size: 13px; }
+        .toggle-btn { background: rgba(255,255,255,0.2); width: 20px; height: 20px; border-radius: 3px; margin-right: 8px; font-size: 10px; color: inherit; display: flex; align-items: center; justify-content: center; }
+
+        .color-bubble {
+            width: 20px; height: 20px; border-radius: 50%; border: 2px solid rgba(0,0,0,0.1); 
+            overflow: hidden; position: relative; margin-left: 10px; cursor: pointer; flex-shrink: 0;
+        }
+        .color-input { position: absolute; top: -50%; left: -50%; width: 200%; height: 200%; opacity: 0; cursor: pointer; }
+
+        /* --- FANTASMA (GHOST) --- */
+        .ghost-item {
+            border: 1px dashed #b2bec3;
+            background: #f1f2f6;
+            color: #b2bec3;
+            padding: 10px;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            font-size: 12px;
+            display: flex; align-items: center;
+        }
+        .ghost-item::before { content: '⚓'; margin-right: 8px; filter: grayscale(1); opacity: 0.5; font-size: 14px; }
+        .ghost-item span { font-style: italic; font-weight: 500;}
+
+        /* --- VISUALS --- */
+        .placeholder {
+            background: rgba(9, 132, 227, 0.1); border: 2px dashed #0984e3;
+            height: 42px; margin-bottom: 8px; border-radius: 6px;
+        }
+        .dragging { opacity: 0.4; }
+        .dragging .group-list { display: none; } 
+        
+        .hover-group-header > .item-card { outline: 2px solid #00b894; outline-offset: 2px; }
+        .no-drop { cursor: no-drop !important; }
+        .collapsed .group-list { display: none; }
+
+        .modal-footer { padding: 15px; background: #fff; border-top: 1px solid #eee; display: flex; justify-content: flex-end; gap: 10px; flex-shrink: 0; }
+        .btn-save { background: #0984e3; color: white; padding: 8px 16px; border-radius: 4px; }
+        .btn-cancel { background: #dfe6e9; color: #333; padding: 8px 16px; border-radius: 4px; }
+
+    </style>
+</head>
+<body>
+
+    <h3>Cenário de Demonstração: Plataforma de Investimentos</h3>
+    <p>Experimente mover as abas de Renda Fixa para o Pool, ou reorganizar os filtros.</p>
+    <button class="btn-main" onclick="openModal()">Abrir Visualização</button>
+
+    <div id="modal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="modal-title">Estrutura do Dashboard Financeiro</div>
+                <button onclick="closeModal()" style="font-size:24px; color:#999; background:none;">&times;</button>
+            </div>
+            
+            <div class="editor-container">
+                <div class="main-panel" id="scroll-container">
+                    <ul id="root-list" class="drop-zone main-root"></ul>
+                </div>
+
+                <div class="pool-panel">
+                    <div class="pool-header">
+                        <span>📥 Área de Espera</span>
+                        <button class="btn-release" onclick="restoreAllFromPool()" title="Restaurar posições originais">Restaurar Todos</button>
+                    </div>
+                    <ul id="pool-list" class="drop-zone pool-list"></ul>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button class="btn-cancel" onclick="closeModal()">Cancelar</button>
+                <button class="btn-save" onclick="save()">Salvar Alterações</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- GERAÇÃO DO CENÁRIO DEMONSTRATIVO ---
+        function generateData() {
+            let items = [];
+
+            // 1. Ingestão de Dados (ETL)
+            items.push({ 
+                id: 'grp_etl', type: 'group', title: '⚙️ Ingestão de Dados (ETL)', color: '#2d3436', 
+                children: [
+                    { id: 'tab_api', type: 'tab', title: 'Conectores API (B3/CVM)', color: '#2d3436' },
+                    { id: 'tab_upload', type: 'tab', title: 'Upload Manual (CSV/XLSX)', color: '#2d3436' },
+                    { id: 'tab_scraper', type: 'tab', title: 'Web Scraper de Notícias', color: '#2d3436' }
+                ] 
+            });
+
+            // 2. Renda Fixa (Verde)
+            items.push({ 
+                id: 'grp_rf', type: 'group', title: '📈 Renda Fixa', color: '#27ae60', 
+                children: [
+                    { id: 'tab_tesouro', type: 'tab', title: 'Tesouro Direto', color: '#27ae60' },
+                    { id: 'tab_cdb', type: 'tab', title: 'CDB & RDB', color: '#27ae60' },
+                    { id: 'tab_lci', type: 'tab', title: 'LCI & LCA', color: '#27ae60' },
+                    { id: 'tab_debentures', type: 'tab', title: 'Debêntures Incentivadas', color: '#27ae60' }
+                ] 
+            });
+
+            // 3. Renda Variável (Laranja/Avermelhado)
+            items.push({ 
+                id: 'grp_rv', type: 'group', title: '📊 Renda Variável', color: '#e67e22', 
+                children: [
+                    { id: 'tab_acoes', type: 'tab', title: 'Ações (Mercado à Vista)', color: '#e67e22' },
+                    { id: 'tab_fiis', type: 'tab', title: 'Fundos Imobiliários (FIIs)', color: '#e67e22' },
+                    { id: 'tab_etfs', type: 'tab', title: 'ETFs Globais', color: '#e67e22' },
+                    { id: 'tab_opcoes', type: 'tab', title: 'Opções & Derivativos', color: '#e67e22' }
+                ] 
+            });
+
+            // Aba Solta (Intermediária)
+            items.push({ id: 'tab_comparador', type: 'tab', title: '⚖️ Comparador de Ativos', color: '#3498db' });
+
+            // 4. Criptoativos (Roxo)
+            items.push({ 
+                id: 'grp_cripto', type: 'group', title: '🪙 Criptoativos', color: '#8e44ad', 
+                children: [
+                    { id: 'tab_btc', type: 'tab', title: 'Bitcoin Core', color: '#8e44ad' },
+                    { id: 'tab_altcoins', type: 'tab', title: 'Altcoins & Tokens', color: '#8e44ad' },
+                    { id: 'tab_defi', type: 'tab', title: 'Protocolos DeFi', color: '#8e44ad' }
+                ] 
+            });
+
+            // 5. Filtros e Tratamento (Azul Escuro)
+            items.push({ 
+                id: 'grp_filtros', type: 'group', title: '🔍 Filtros Avançados', color: '#2c3e50', 
+                children: [
+                    { id: 'tab_periodo', type: 'tab', title: 'Seletor de Período (YTD)', color: '#2c3e50' },
+                    { id: 'tab_risco', type: 'tab', title: 'Perfil de Risco (Suitability)', color: '#2c3e50' },
+                    { id: 'tab_setor', type: 'tab', title: 'Heatmap por Setor', color: '#2c3e50' }
+                ] 
+            });
+
+            // Aba Solta (Fim)
+            items.push({ id: 'tab_export', type: 'tab', title: '📄 Exportar Relatório PDF', color: '#7f8c8d' });
+
+            return items;
+        }
+
+        let appData = generateData();
+
+        // --- RENDERIZAÇÃO (Mantida intacta) ---
+        const rootList = document.getElementById('root-list');
+        const poolList = document.getElementById('pool-list');
+        
+        function render() {
+            rootList.innerHTML = '';
+            poolList.innerHTML = '';
+            appData.forEach(item => rootList.appendChild(createDOMItem(item)));
+            updateVisuals();
+        }
+
+        function createDOMItem(item) {
+            const li = document.createElement('li');
+            li.className = `sortable-item type-${item.type}`;
+            li.setAttribute('draggable', 'true');
+            li.dataset.id = item.id;
+            li.dataset.type = item.type;
+            li.dataset.title = item.title; 
+
+            const toggleBtn = item.type === 'group' 
+                ? `<button class="toggle-btn" onmousedown="event.stopPropagation()" onclick="toggleCollapse(this)">▼</button>` : '';
+
+            li.innerHTML = `
+                <div class="item-card">
+                    <div class="card-content">
+                        <span class="drag-handle">☰</span>
+                        ${toggleBtn}
+                        <span class="item-title">${item.title}</span>
+                        <div class="color-bubble">
+                            <input type="color" class="color-input" value="${item.color}" 
+                                   oninput="onColorChange(this)" onmousedown="event.stopPropagation()">
+                        </div>
+                    </div>
+                    <div class="color-bar"></div>
+                </div>
+            `;
+
+            if (item.type === 'group') {
+                const ul = document.createElement('ul');
+                ul.className = 'group-list drop-zone';
+                ul.dataset.parentId = item.id;
+                if (item.children) {
+                    item.children.forEach(child => ul.appendChild(createDOMItem(child)));
+                }
+                li.appendChild(ul);
+            }
+
+            addDragEvents(li);
+            return li;
+        }
+
+        // --- VISUAL UPDATES ---
+        function updateVisuals() {
+            document.querySelectorAll('.sortable-item').forEach(li => {
+                const type = li.dataset.type;
+                const input = li.querySelector('.color-input');
+                const bubble = li.querySelector('.color-bubble');
+                const color = input.value;
+                const card = li.querySelector('.item-card');
+                
+                bubble.style.backgroundColor = color;
+
+                if (type === 'group') {
+                    card.style.backgroundColor = color;
+                    card.style.borderColor = color;
+                    card.style.color = isColorDark(color) ? '#fff' : '#333';
+                    
+                    li.querySelectorAll('.group-list > .sortable-item').forEach(child => {
+                        child.querySelector('.color-bubble').style.display = 'none';
+                        child.querySelector('.color-bar').style.backgroundColor = color;
+                        child.querySelector('.color-input').value = color; 
+                    });
+                } else {
+                    const parentGroup = li.closest('.type-group');
+                    if (!parentGroup) {
+                        bubble.style.display = 'block';
+                        li.querySelector('.color-bar').style.backgroundColor = color;
+                    }
+                }
+            });
+        }
+        
+        window.onColorChange = () => updateVisuals();
+        function isColorDark(hex) {
+            const r = parseInt(hex.substr(1,2),16), g = parseInt(hex.substr(3,2),16), b = parseInt(hex.substr(5,2),16);
+            return ((r*299)+(g*587)+(b*114))/1000 < 128;
+        }
+
+        // --- ESTADO DO DRAG ---
+        let draggedItem = null;
+        let placeholder = document.createElement('li');
+        placeholder.className = 'placeholder';
+        
+        let dragSourceInfo = {
+            parent: null,
+            nextSibling: null,
+            wasInPool: false
+        };
+
+        // --- EVENTOS DE DRAG ---
+
+        function addDragEvents(li) {
+            li.addEventListener('dragstart', (e) => {
+                draggedItem = li;
+                e.stopPropagation();
+                e.dataTransfer.effectAllowed = 'move';
+                
+                dragSourceInfo.parent = li.parentElement;
+                dragSourceInfo.nextSibling = li.nextElementSibling;
+                dragSourceInfo.wasInPool = li.closest('#pool-list') !== null;
+
+                setTimeout(() => li.classList.add('dragging'), 0);
+                startAutoScroll();
+            });
+
+            li.addEventListener('dragend', () => {
+                li.classList.remove('dragging');
+                stopAutoScroll();
+
+                const droppedInPool = li.closest('#pool-list') !== null;
+                const droppedInMain = li.closest('#scroll-container') !== null;
+
+                if (droppedInPool && !dragSourceInfo.wasInPool) {
+                    createGhostAtOrigin(li.dataset.id, li.dataset.title);
+                }
+
+                if (droppedInMain) {
+                    removeGhost(li.dataset.id);
+                }
+
+                if (placeholder.parentNode) placeholder.remove(); 
+                
+                document.querySelectorAll('.hover-group-header').forEach(el => el.classList.remove('hover-group-header'));
+                document.querySelectorAll('.pool-list').forEach(el => el.classList.remove('drag-active'));
+                
+                draggedItem = null;
+                updateVisuals();
+            });
+        }
+
+        function createGhostAtOrigin(id, title) {
+            if(document.querySelector(`.ghost-item[data-original-id="${id}"]`)) return;
+
+            const ghost = document.createElement('li');
+            ghost.className = 'ghost-item';
+            ghost.dataset.originalId = id;
+            ghost.innerHTML = `<span>Espaço reservado: ${title}</span>`;
+
+            const { parent, nextSibling } = dragSourceInfo;
+
+            if (parent && parent.id !== 'pool-list') {
+                if (nextSibling) {
+                    parent.insertBefore(ghost, nextSibling);
+                } else {
+                    parent.appendChild(ghost);
+                }
+            }
+        }
+
+        function removeGhost(id) {
+            const ghost = document.querySelector(`.ghost-item[data-original-id="${id}"]`);
+            if (ghost) ghost.remove();
+        }
+
+        // --- DRAG OVER ---
+        const editorContainer = document.querySelector('.editor-container');
+
+        editorContainer.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            if (!draggedItem) return;
+
+            const target = e.target;
+            
+            const isGroup = draggedItem.dataset.type === 'group';
+            const closestUl = target.closest('ul');
+            
+            if (isGroup && closestUl && closestUl.classList.contains('group-list')) {
+                e.dataTransfer.dropEffect = 'none';
+                return; 
+            }
+
+            const closestLi = target.closest('.sortable-item');
+            if (isGroup && closestLi && closestLi.dataset.type === 'group') {
+                 document.querySelectorAll('.hover-group-header').forEach(el => el.classList.remove('hover-group-header'));
+            }
+
+            let targetList = closestUl;
+            
+            if (!targetList && target.closest('.pool-panel')) targetList = document.getElementById('pool-list');
+            if (!targetList && target.closest('.main-panel')) targetList = document.getElementById('root-list');
+            
+            if (!targetList) return;
+
+            if (!isGroup && closestLi && closestLi.dataset.type === 'group' && !closestLi.classList.contains('dragging')) {
+                 const rectLi = closestLi.querySelector('.item-card').getBoundingClientRect();
+                 if (e.clientY >= rectLi.top && e.clientY <= rectLi.bottom) {
+                     document.querySelectorAll('.hover-group-header').forEach(el => el.classList.remove('hover-group-header'));
+                     closestLi.classList.add('hover-group-header');
+                     const innerUl = closestLi.querySelector('ul');
+                     innerUl.appendChild(placeholder);
+                     return; 
+                 }
+            }
+            document.querySelectorAll('.hover-group-header').forEach(el => el.classList.remove('hover-group-header'));
+
+            const afterElement = getDragAfterElement(targetList, e.clientY);
+            if (afterElement == null) {
+                targetList.appendChild(placeholder);
+            } else {
+                targetList.insertBefore(placeholder, afterElement);
+            }
+
+            handleAutoScroll(e.clientY);
+        });
+
+        editorContainer.addEventListener('drop', (e) => {
+            e.preventDefault();
+            const targetList = placeholder.parentElement;
+            if(targetList && draggedItem) {
+                targetList.insertBefore(draggedItem, placeholder);
+                placeholder.remove();
+            }
+        });
+
+        function getDragAfterElement(container, y) {
+            const draggableElements = [...container.children].filter(
+                child => (child.classList.contains('sortable-item') || child.classList.contains('ghost-item')) 
+                         && !child.classList.contains('dragging') && child !== placeholder
+            );
+
+            return draggableElements.reduce((closest, child) => {
+                const box = child.getBoundingClientRect();
+                const offset = y - box.top - box.height / 2;
+                if (offset < 0 && offset > closest.offset) return { offset: offset, element: child };
+                else return closest;
+            }, { offset: Number.NEGATIVE_INFINITY }).element;
+        }
+
+        // --- RESTAURAR ---
+        window.restoreAllFromPool = () => {
+            const pool = document.getElementById('pool-list');
+            const items = Array.from(pool.children);
+
+            items.forEach(item => {
+                const id = item.dataset.id;
+                const ghost = document.querySelector(`.ghost-item[data-original-id="${id}"]`);
+
+                if (ghost) {
+                    ghost.parentNode.replaceChild(item, ghost);
+                } else {
+                    document.getElementById('root-list').appendChild(item);
+                }
+            });
+            updateVisuals();
+        }
+
+        // --- AUTO SCROLL ---
+        let autoScrollSpeed = 0;
+        let scrollContainer = document.getElementById('scroll-container');
+        let scrollInterval = null;
+
+        function handleAutoScroll(y) {
+            const rect = scrollContainer.getBoundingClientRect();
+            const threshold = 60; const maxSpeed = 15;
+            if (y < rect.top + threshold) autoScrollSpeed = -((rect.top + threshold - y)/threshold * maxSpeed);
+            else if (y > rect.bottom - threshold) autoScrollSpeed = ((y - (rect.bottom - threshold))/threshold * maxSpeed);
+            else autoScrollSpeed = 0;
+        }
+        function startAutoScroll() {
+            if(scrollInterval) clearInterval(scrollInterval);
+            scrollInterval = setInterval(() => { if(autoScrollSpeed !== 0) scrollContainer.scrollTop += autoScrollSpeed; }, 16);
+        }
+        function stopAutoScroll() { clearInterval(scrollInterval); autoScrollSpeed = 0; }
+
+        // --- UTILS ---
+        window.toggleCollapse = (btn) => {
+            const li = btn.closest('li');
+            li.classList.toggle('collapsed');
+            btn.innerHTML = li.classList.contains('collapsed') ? '▶' : '▼';
+        };
+
+        const modal = document.getElementById('modal');
+        window.openModal = () => { render(); modal.style.display = 'flex'; }
+        window.closeModal = () => modal.style.display = 'none';
+        window.save = () => { alert('Estrutura salva!'); closeModal(); }
+
+        render();
+    </script>
+</body>
+</html>
